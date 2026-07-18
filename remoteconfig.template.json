@@ -13,6 +13,13 @@
       },
       "description": "Number of keywords shown in the Keywords ranking screens.",
       "valueType": "NUMBER"
+    },
+    "pdf_max_report_items": {
+      "defaultValue": {
+        "value": "10"
+      },
+      "description": "Max rows per section (top journals/top authors) included in the exported PDF report — controls the exported file size.",
+      "valueType": "NUMBER"
     }
   },
   "parameterGroups": {}

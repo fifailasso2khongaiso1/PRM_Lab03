@@ -9,13 +9,19 @@ import 'firebase_bootstrap.dart';
 class RemoteConfigService extends ChangeNotifier {
   static const defaultMaxJournals = 10;
   static const defaultMaxKeywords = 15;
+  static const defaultMaxReportItems = 10;
 
   int _maxJournals = defaultMaxJournals;
   int _maxKeywords = defaultMaxKeywords;
+  int _maxReportItems = defaultMaxReportItems;
   bool _fetched = false;
 
   int get maxJournals => _maxJournals;
   int get maxKeywords => _maxKeywords;
+
+  /// Caps rows per section in the exported PDF report — controls its file
+  /// size (spec 4.8 Remote Config demo, second configuration value).
+  int get maxReportItems => _maxReportItems;
 
   /// True once values actually came from Remote Config (vs the defaults).
   bool get fetched => _fetched;
@@ -33,10 +39,12 @@ class RemoteConfigService extends ChangeNotifier {
       await rc.setDefaults(const {
         'max_journals': defaultMaxJournals,
         'max_keywords': defaultMaxKeywords,
+        'pdf_max_report_items': defaultMaxReportItems,
       });
       await rc.fetchAndActivate();
       _maxJournals = rc.getInt('max_journals');
       _maxKeywords = rc.getInt('max_keywords');
+      _maxReportItems = rc.getInt('pdf_max_report_items');
       _fetched = true;
       notifyListeners();
     } catch (e) {

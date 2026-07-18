@@ -16,6 +16,8 @@ class Publication {
     this.journalName,
     this.abstractText,
     this.workType,
+    this.volume,
+    this.issue,
   });
 
   final String id;
@@ -27,6 +29,8 @@ class Publication {
   final String? journalName;
   final String? abstractText;
   final String? workType;
+  final String? volume;
+  final String? issue;
 
   // enriched fields
   final List<String> keywords;
@@ -130,8 +134,57 @@ class Publication {
       citationsByYear: citationsByYear,
       journalName: _extractJournalName(json),
       abstractText: parseAbstractInvertedIndex(json['abstract_inverted_index']),
+      volume: _biblioValue(json, 'volume'),
+      issue: _biblioValue(json, 'issue'),
     );
   }
+
+  static String? _biblioValue(Map<String, dynamic> json, String key) {
+    final biblio = json['biblio'];
+    if (biblio is Map<String, dynamic>) {
+      return _stringValue(biblio[key]);
+    }
+    return null;
+  }
+
+  /// Serializes just the fields needed to render a [Publication] again
+  /// without re-fetching from OpenAlex — used for local bookmark/recently
+  /// viewed persistence (distinct from [fromJson], which parses the raw
+  /// OpenAlex Work shape).
+  Map<String, dynamic> toStorageMap() => {
+        'id': id,
+        'doi': doi,
+        'title': title,
+        'publicationYear': publicationYear,
+        'citedByCount': citedByCount,
+        'authors': authors,
+        'journalName': journalName,
+        'abstractText': abstractText,
+        'workType': workType,
+        'volume': volume,
+        'issue': issue,
+        'keywords': keywords,
+        'institutions': institutions,
+        'countries': countries,
+      };
+
+  factory Publication.fromStorageMap(Map<String, dynamic> map) => Publication(
+        id: map['id'] as String? ?? '',
+        doi: map['doi'] as String?,
+        title: map['title'] as String? ?? 'Untitled publication',
+        publicationYear: map['publicationYear'] as int?,
+        citedByCount: map['citedByCount'] as int? ?? 0,
+        authors: (map['authors'] as List?)?.cast<String>() ?? const [],
+        journalName: map['journalName'] as String?,
+        abstractText: map['abstractText'] as String?,
+        workType: map['workType'] as String?,
+        volume: map['volume'] as String?,
+        issue: map['issue'] as String?,
+        keywords: (map['keywords'] as List?)?.cast<String>() ?? const [],
+        institutions: (map['institutions'] as List?)?.cast<String>() ?? const [],
+        countries: (map['countries'] as List?)?.cast<String>() ?? const [],
+        citationsByYear: const [],
+      );
 
   static String? _extractJournalName(Map<String, dynamic> json) {
     final primaryLocation = json['primary_location'];

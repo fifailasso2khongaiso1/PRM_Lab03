@@ -34,6 +34,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _exporting = false;
   String? _uploadedUrl;
   String? _localPath;
+  int? _fileSizeBytes;
   String? _exportError;
 
   Future<void> _exportPdf() async {
@@ -43,11 +44,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
+    final maxItems = context.read<RemoteConfigService>().maxReportItems;
+
     setState(() {
       _exporting = true;
       _exportError = null;
       _uploadedUrl = null;
       _localPath = null;
+      _fileSizeBytes = null;
     });
 
     try {
@@ -76,20 +80,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
             value: summary.mostInfluentialPaper?.title ?? 'N/A'
           ),
         ],
+        // Remote Config caps rows per section — directly controls file size.
         topJournals: AnalyticsCalculator.topJournals(filtered)
-            .take(10)
+            .take(maxItems)
             .map((j) => (name: j.name, detail: '${j.publicationCount} papers'))
             .toList(),
         topAuthors: AnalyticsCalculator.topAuthors(filtered)
-            .take(10)
+            .take(maxItems)
             .map((a) => (name: a.name, detail: '${a.publicationCount} papers'))
             .toList(),
       );
+      final fileSize = await file.length();
 
       // The PDF itself is always generated locally. Uploading requires the
-      // Storage bucket to be provisioned (Blaze plan) — when that hasn't
-      // been done yet, fall back to a local-only save instead of failing
-      // the whole export.
+      // Storage bucket to be provisioned in Firebase Console (Storage →
+      // Get Started, one-time setup) — when that hasn't been done yet, fall
+      // back to a local-only save instead of failing the whole export.
       String? url;
       try {
         url = await const StorageService().uploadReport(file, vm.keyword);
@@ -99,6 +105,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await AnalyticsService.instance.logExportPdf(vm.keyword);
 
       if (!mounted) return;
+      setState(() => _fileSizeBytes = fileSize);
       if (url != null) {
         setState(() => _uploadedUrl = url);
         showSuccessSnackBar(context, 'Report uploaded to Firebase Storage');
@@ -254,6 +261,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ? 'Exporting & uploading…'
                               : 'Export PDF report'),
                         ),
+                        if (_fileSizeBytes != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            key: const Key('reportFileSizeText'),
+                            'File size: ${(_fileSizeBytes! / 1024).toStringAsFixed(1)} KB',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: AppColors.inkSecondary),
+                          ),
+                        ],
                         if (_uploadedUrl != null) ...[
                           const SizedBox(height: 10),
                           Container(
@@ -376,6 +394,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           name: 'max_keywords',
                           value: '${remoteConfig.maxKeywords}',
                           description: 'Keywords shown in rankings',
+                        ),
+                        _ConfigRow(
+                          key: const Key('remoteConfigMaxReportItems'),
+                          name: 'pdf_max_report_items',
+                          value: '${remoteConfig.maxReportItems}',
+                          description: 'Rows per section in exported PDF (controls file size)',
                         ),
                         const SizedBox(height: 6),
                         Align(

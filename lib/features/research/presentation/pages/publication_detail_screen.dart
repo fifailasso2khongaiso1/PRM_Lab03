@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:journexa/core/firebase/analytics_service.dart';
@@ -13,6 +14,7 @@ import 'package:journexa/core/widgets/section_card.dart';
 import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/data/models/trend_point.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
+import '../viewmodels/library_viewmodel.dart';
 import '../widgets/notification_bell.dart';
 import 'author_detail_screen.dart';
 import 'institution_detail_screen.dart';
@@ -36,6 +38,12 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
       widget.publication.title,
       widget.publication.publicationYear,
     );
+    // Post-frame so it runs after this screen's own Provider scope is ready.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<LibraryViewModel>().recordView(widget.publication);
+      }
+    });
   }
 
   /// Opens the original publication — the DOI when available, otherwise the
@@ -69,6 +77,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
     final pub = widget.publication;
     final fmt = NumberFormat.decimalPattern();
     final citColor = _citationColor(pub.citedByCount);
+    final library = context.watch<LibraryViewModel>();
+    final bookmarked = library.isBookmarked(pub.id);
 
     // Convert per-paper citationsByYear to TrendPoint for the chart
     final citTrend = pub.citationsByYear
@@ -80,6 +90,12 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
       appBar: AppBar(
         title: const AppBarBrandTitle('Publication Details'),
         actions: [
+          IconButton(
+            icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_outline),
+            color: bookmarked ? AppColors.accent : null,
+            tooltip: bookmarked ? 'Remove bookmark' : 'Bookmark',
+            onPressed: () => context.read<LibraryViewModel>().toggleBookmark(pub),
+          ),
           IconButton(
             icon: const Icon(Icons.open_in_new),
             tooltip: 'View original publication',
