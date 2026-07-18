@@ -11,6 +11,7 @@ import 'features/research/data/repositories/publication_repository_impl.dart';
 import 'features/research/domain/usecases/get_year_counts.dart';
 import 'features/research/domain/usecases/search_publications.dart';
 import 'features/research/presentation/viewmodels/auth_viewmodel.dart';
+import 'features/research/presentation/viewmodels/library_viewmodel.dart';
 import 'features/research/presentation/viewmodels/notifications_viewmodel.dart';
 import 'features/research/presentation/viewmodels/research_viewmodel.dart';
 
@@ -24,8 +25,10 @@ Future<void> main() async {
 
   final remoteConfig = RemoteConfigService();
   final notifications = NotificationsViewModel();
-  // Fire-and-forget: neither should delay first frame.
+  final library = LibraryViewModel();
+  // Fire-and-forget: none of these should delay first frame.
   remoteConfig.init();
+  library.init();
   const MessagingService().init(notifications.add);
 
   runApp(
@@ -34,6 +37,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => AuthViewModel()),
         ChangeNotifierProvider.value(value: notifications),
         ChangeNotifierProvider.value(value: remoteConfig),
+        ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider(
           create: (_) {
             final repository =

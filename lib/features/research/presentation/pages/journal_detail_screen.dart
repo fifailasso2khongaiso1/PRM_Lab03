@@ -6,12 +6,53 @@ import 'package:journexa/core/theme/app_colors.dart';
 import 'package:journexa/core/widgets/app_bar_brand_title.dart';
 import 'package:journexa/core/widgets/metric_tile.dart';
 import 'package:journexa/core/widgets/section_card.dart';
+import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
 import '../viewmodels/research_viewmodel.dart';
 import '../widgets/notification_bell.dart';
 import '../widgets/publication_card.dart';
+import '../widgets/rank_row.dart';
 import '../widgets/trend_chart.dart';
+import 'journal_volume_screen.dart';
+import 'keyword_detail_screen.dart';
 import 'publication_detail_screen.dart';
+
+/// One volume's papers, grouped from a journal's already-loaded
+/// publications (no extra OpenAlex calls — volume/issue come from the
+/// Work's `biblio` metadata, already parsed onto [Publication]).
+class _VolumeGroup {
+  const _VolumeGroup(this.label, this.publications);
+
+  final String label;
+  final List<Publication> publications;
+}
+
+List<_VolumeGroup> _groupByVolume(List<Publication> pubs) {
+  final groups = <String, List<Publication>>{};
+  for (final p in pubs) {
+    final key = (p.volume?.trim().isNotEmpty ?? false)
+        ? p.volume!.trim()
+        : 'Unknown volume';
+    groups.putIfAbsent(key, () => []).add(p);
+  }
+
+  final entries = groups.entries.toList()
+    ..sort((a, b) {
+      if (a.key == 'Unknown volume') return 1;
+      if (b.key == 'Unknown volume') return -1;
+      final na = num.tryParse(a.key);
+      final nb = num.tryParse(b.key);
+      if (na != null && nb != null) return nb.compareTo(na);
+      return b.key.compareTo(a.key);
+    });
+
+  return entries
+      .map((e) => _VolumeGroup(
+            e.key == 'Unknown volume' ? e.key : 'Volume ${e.key}',
+            e.value,
+          ))
+      .toList();
+}
 
 /// Journal Detail (spec 4.5): stats and related publications for one venue
 /// within the loaded topic.
@@ -34,6 +75,12 @@ class JournalDetailScreen extends StatelessWidget {
     final avgCit = pubs.isEmpty ? 0.0 : totalCit / pubs.length;
     final trends = AnalyticsCalculator.publicationTrends(pubs);
     final fmt = NumberFormat.decimalPattern();
+    final keywords = AnalyticsCalculator.topKeywords(pubs).take(12).toList();
+    final volumes = _groupByVolume(pubs);
+    final mostRecentYear = pubs
+        .map((p) => p.publicationYear)
+        .whereType<int>()
+        .fold<int?>(null, (max, y) => max == null || y > max ? y : max);
 
     return Scaffold(
       appBar: AppBar(
@@ -123,6 +170,27 @@ class JournalDetailScreen extends StatelessWidget {
                           subtitle: 'per publication',
                           iconColor: _color,
                         ),
+                        MetricTile(
+                          icon: Icons.event_available_outlined,
+                          label: 'Most recent',
+                          value: mostRecentYear?.toString() ?? 'N/A',
+                          subtitle: 'latest publication year',
+                          iconColor: _color,
+                        ),
+                        MetricTile(
+                          icon: Icons.collections_bookmark_outlined,
+                          label: 'Volumes',
+                          value: '${volumes.length}',
+                          subtitle: 'publication rounds',
+                          iconColor: _color,
+                        ),
+                        MetricTile(
+                          icon: Icons.label_outline,
+                          label: 'Keywords',
+                          value: '${keywords.length}',
+                          subtitle: 'topics covered',
+                          iconColor: _color,
+                        ),
                       ],
                     );
                   }),
@@ -140,6 +208,61 @@ class JournalDetailScreen extends StatelessWidget {
                           color: _color,
                           unit: 'papers',
                         ),
+                      ),
+                    ),
+                  ],
+                  if (keywords.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    SectionCard(
+                      icon: Icons.label_outline,
+                      iconColor: AppColors.seriesAuthors,
+                      title: 'Journal Keywords',
+                      subtitle: 'Topics covered by this venue — tap to explore',
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: keywords
+                            .map((k) => _KeywordChip(
+                                  label: k.name,
+                                  count: k.count,
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          KeywordDetailScreen(keyword: k.name),
+                                    ),
+                                  ),
+                                ))
+                            .toList(),
+                      ),
+                    ),
+                  ],
+                  if (volumes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    SectionCard(
+                      icon: Icons.collections_bookmark_outlined,
+                      iconColor: _color,
+                      title: 'Volumes',
+                      subtitle: 'Publication rounds — tap to see its papers',
+                      child: Column(
+                        children: volumes.asMap().entries.map((e) {
+                          final group = e.value;
+                          return RankRow(
+                            rank: e.key + 1,
+                            name: group.label,
+                            count: group.publications.length,
+                            total: pubs.length,
+                            color: _color,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => JournalVolumeScreen(
+                                  journalName: journalName,
+                                  volumeLabel: group.label,
+                                  publications: group.publications,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ),
                   ],
@@ -169,6 +292,58 @@ class JournalDetailScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _KeywordChip extends StatelessWidget {
+  const _KeywordChip({
+    required this.label,
+    required this.count,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const color = AppColors.seriesAuthors;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color.withValues(alpha: 0.18)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '$count',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: color.withValues(alpha: 0.7),
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

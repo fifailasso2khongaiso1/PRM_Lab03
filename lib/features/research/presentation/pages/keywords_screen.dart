@@ -52,7 +52,7 @@ class KeywordsScreen extends StatelessWidget {
           ? EmptyView(
               icon: Icons.label_outline,
               title: 'No keyword analysis yet',
-              message: 'Search a topic on Home to analyze its keywords.',
+              message: 'Search a topic on Journals to analyze its keywords.',
               actionLabel: onSearchTopic != null ? 'Search a topic' : null,
               onAction: onSearchTopic,
             )

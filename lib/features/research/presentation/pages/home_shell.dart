@@ -21,9 +21,9 @@ class _HomeShellState extends State<HomeShell> {
   static const _kDesktopBreak = 800.0;
 
   Widget _buildScreen() => switch (_selectedIndex) {
-        0 => const HomeScreen(),
-        1 => JournalsScreen(onSearchTopic: () => _onSelect(0)),
-        2 => KeywordsScreen(onSearchTopic: () => _onSelect(0)),
+        0 => HomeScreen(onGoToJournals: () => _onSelect(1)),
+        1 => const JournalsScreen(),
+        2 => KeywordsScreen(onSearchTopic: () => _onSelect(1)),
         _ => const ProfileScreen(),
       };
 

@@ -44,7 +44,7 @@ class RankingsScreen extends StatelessWidget {
         body: EmptyView(
           icon: Icons.leaderboard_outlined,
           title: 'No rankings yet',
-          message: 'Search a topic on Home to rank authors and more.',
+          message: 'Search a topic on Journals to rank authors and more.',
           actionLabel: onChangeTopic != null ? 'Search a topic' : null,
           onAction: onChangeTopic,
         ),
