@@ -53,10 +53,10 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBrbVpcqQe7vwyaKTAwRxxa2v6nnehIcUE',
-    appId: '1:882062577937:android:1643a6ebc3ec6e24d97cb0',
-    messagingSenderId: '882062577937',
-    projectId: 'my-awesome-prj-141205',
-    storageBucket: 'my-awesome-prj-141205.firebasestorage.app',
+    apiKey: 'AIzaSyC3aAsuyY8a601VW_Xe_L6FO5zLEOP-tNo',
+    appId: '1:806824587137:android:4962e3b55c9956394b8280',
+    messagingSenderId: '806824587137',
+    projectId: 'prm-lab-3',
+    storageBucket: 'prm-lab-3.firebasestorage.app',
   );
 }

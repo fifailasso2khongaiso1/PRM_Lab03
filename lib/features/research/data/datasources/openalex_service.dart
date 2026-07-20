@@ -24,6 +24,8 @@ class OpenAlexService {
     'counts_by_year',
     'authorships',
     'primary_location',
+    'best_oa_location',
+    'open_access',
     'abstract_inverted_index',
     'concepts',
     'type',

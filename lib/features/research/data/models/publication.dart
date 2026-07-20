@@ -18,6 +18,7 @@ class Publication {
     this.workType,
     this.volume,
     this.issue,
+    this.pdfUrl,
   });
 
   final String id;
@@ -31,6 +32,10 @@ class Publication {
   final String? workType;
   final String? volume;
   final String? issue;
+
+  /// Direct link to a free full-text PDF, when OpenAlex has one on record.
+  /// Only set for open-access works — most publications won't have one.
+  final String? pdfUrl;
 
   // enriched fields
   final List<String> keywords;
@@ -136,6 +141,7 @@ class Publication {
       abstractText: parseAbstractInvertedIndex(json['abstract_inverted_index']),
       volume: _biblioValue(json, 'volume'),
       issue: _biblioValue(json, 'issue'),
+      pdfUrl: _extractPdfUrl(json),
     );
   }
 
@@ -143,6 +149,28 @@ class Publication {
     final biblio = json['biblio'];
     if (biblio is Map<String, dynamic>) {
       return _stringValue(biblio[key]);
+    }
+    return null;
+  }
+
+  /// Prefers the best known open-access copy, falling back to the primary
+  /// location's PDF, then the general open-access URL (which is sometimes
+  /// a landing page rather than a direct PDF, but still the best link
+  /// OpenAlex has for a free copy).
+  static String? _extractPdfUrl(Map<String, dynamic> json) {
+    final bestOa = json['best_oa_location'];
+    if (bestOa is Map<String, dynamic>) {
+      final url = _stringValue(bestOa['pdf_url']);
+      if (url != null) return url;
+    }
+    final primaryLocation = json['primary_location'];
+    if (primaryLocation is Map<String, dynamic>) {
+      final url = _stringValue(primaryLocation['pdf_url']);
+      if (url != null) return url;
+    }
+    final openAccess = json['open_access'];
+    if (openAccess is Map<String, dynamic>) {
+      return _stringValue(openAccess['oa_url']);
     }
     return null;
   }
@@ -163,6 +191,7 @@ class Publication {
         'workType': workType,
         'volume': volume,
         'issue': issue,
+        'pdfUrl': pdfUrl,
         'keywords': keywords,
         'institutions': institutions,
         'countries': countries,
@@ -180,6 +209,7 @@ class Publication {
         workType: map['workType'] as String?,
         volume: map['volume'] as String?,
         issue: map['issue'] as String?,
+        pdfUrl: map['pdfUrl'] as String?,
         keywords: (map['keywords'] as List?)?.cast<String>() ?? const [],
         institutions: (map['institutions'] as List?)?.cast<String>() ?? const [],
         countries: (map['countries'] as List?)?.cast<String>() ?? const [],
