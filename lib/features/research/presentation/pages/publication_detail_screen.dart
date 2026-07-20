@@ -48,16 +48,19 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
 
   /// Opens the original publication — the DOI when available, otherwise the
   /// OpenAlex record page.
-  Future<void> _openOriginal() async {
-    final pub = widget.publication;
-    final url = pub.doi ?? pub.id;
+  Future<void> _openOriginal() => _openUrl(widget.publication.doi ?? widget.publication.id);
+
+  /// Opens the free full-text PDF OpenAlex has on record, when available.
+  Future<void> _openPdf() => _openUrl(widget.publication.pdfUrl!);
+
+  Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     final opened = uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Could not open the publication link'),
+          content: Text('Could not open the link'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -122,11 +125,31 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: ElevatedButton.icon(
-          onPressed: _openOriginal,
-          icon: const Icon(Icons.open_in_new, size: 18),
-          label: const Text('View original publication'),
-        ),
+        child: pub.pdfUrl == null
+            ? ElevatedButton.icon(
+                onPressed: _openOriginal,
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: const Text('View original publication'),
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _openPdf,
+                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                      label: const Text('Read PDF'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _openOriginal,
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      label: const Text('Original'),
+                    ),
+                  ),
+                ],
+              ),
       ),
       body: SelectionArea(
         child: ListView(
@@ -549,12 +572,17 @@ class _TagChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
           ),
           if (onTap != null) ...[
             const SizedBox(width: 4),
