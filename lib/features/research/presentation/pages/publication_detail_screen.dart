@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,7 +18,6 @@ import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/data/models/trend_point.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
 import '../viewmodels/library_viewmodel.dart';
-import '../widgets/notification_bell.dart';
 import 'author_detail_screen.dart';
 import 'institution_detail_screen.dart';
 import 'keyword_detail_screen.dart';
@@ -31,6 +33,8 @@ class PublicationDetailScreen extends StatefulWidget {
 }
 
 class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
+  bool _downloadingPdf = false;
+
   @override
   void initState() {
     super.initState();
@@ -50,9 +54,6 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
   /// OpenAlex record page.
   Future<void> _openOriginal() => _openUrl(widget.publication.doi ?? widget.publication.id);
 
-  /// Opens the free full-text PDF OpenAlex has on record, when available.
-  Future<void> _openPdf() => _openUrl(widget.publication.pdfUrl!);
-
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     final opened = uri != null &&
@@ -64,6 +65,49 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+    }
+  }
+
+  /// Downloads the open-access PDF to the app's documents folder so it's
+  /// available offline, instead of just opening the URL in a browser.
+  Future<void> _downloadPdf() async {
+    if (_downloadingPdf) return;
+    setState(() => _downloadingPdf = true);
+
+    try {
+      final response =
+          await http.get(Uri.parse(widget.publication.pdfUrl!));
+      if (response.statusCode != 200) {
+        throw Exception('Server returned ${response.statusCode}');
+      }
+
+      final dir = await getApplicationDocumentsDirectory();
+      final slug = widget.publication.title
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      final name = '${slug.isEmpty ? 'paper' : slug.substring(0, slug.length > 60 ? 60 : slug.length)}.pdf';
+      final file = File('${dir.path}/$name');
+      await file.writeAsBytes(response.bodyBytes);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Saved to ${file.path}'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Download failed: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _downloadingPdf = false);
     }
   }
 
@@ -99,27 +143,6 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
             tooltip: bookmarked ? 'Remove bookmark' : 'Bookmark',
             onPressed: () => context.read<LibraryViewModel>().toggleBookmark(pub),
           ),
-          IconButton(
-            icon: const Icon(Icons.open_in_new),
-            tooltip: 'View original publication',
-            onPressed: _openOriginal,
-          ),
-          if (pub.doi != null)
-            IconButton(
-              icon: const Icon(Icons.copy_outlined),
-              tooltip: 'Copy DOI',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: pub.doi!));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('DOI copied to clipboard'),
-                    behavior: SnackBarBehavior.floating,
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              },
-            ),
-          const NotificationBell(),
           const SizedBox(width: 4),
         ],
       ),
@@ -135,9 +158,17 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _openPdf,
-                      icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                      label: const Text('Read PDF'),
+                      onPressed: _downloadingPdf ? null : _downloadPdf,
+                      icon: _downloadingPdf
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.download_outlined, size: 18),
+                      label: Text(
+                          _downloadingPdf ? 'Downloading…' : 'Download PDF'),
                     ),
                   ),
                   const SizedBox(width: 10),
