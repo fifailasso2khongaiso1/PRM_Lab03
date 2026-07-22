@@ -6,6 +6,7 @@ import 'package:journexa/core/theme/app_colors.dart';
 import 'package:journexa/core/widgets/app_bar_brand_title.dart';
 import 'package:journexa/core/widgets/metric_tile.dart';
 import 'package:journexa/core/widgets/section_card.dart';
+import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
 import '../viewmodels/research_viewmodel.dart';
 import '../widgets/notification_bell.dart';
@@ -17,18 +18,27 @@ import 'publication_detail_screen.dart';
 /// Keyword Detail (spec 4.7): trend, related journals/publications, and the
 /// author ranking for one keyword within the loaded topic.
 class KeywordDetailScreen extends StatelessWidget {
-  const KeywordDetailScreen({required this.keyword, super.key});
+  const KeywordDetailScreen({required this.keyword, this.seedPublication, super.key});
 
   final String keyword;
+
+  /// The publication the user tapped this keyword's tag from — included
+  /// even when it isn't part of the currently loaded topic search (e.g.
+  /// opened from Home's Bookmarks/Recently Viewed with no active search).
+  final Publication? seedPublication;
 
   static const _color = AppColors.seriesKeywords;
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ResearchViewModel>();
-    final pubs = vm.filteredPublications
-        .where((p) => p.keywords.contains(keyword))
-        .toList()
+    final source = [
+      ...vm.filteredPublications,
+      if (seedPublication != null &&
+          !vm.filteredPublications.any((p) => p.id == seedPublication!.id))
+        seedPublication!,
+    ];
+    final pubs = source.where((p) => p.keywords.contains(keyword)).toList()
       ..sort((a, b) => b.citedByCount.compareTo(a.citedByCount));
 
     final trends = AnalyticsCalculator.publicationTrends(pubs);
@@ -81,7 +91,9 @@ class KeywordDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Within topic "${vm.keyword}"',
+                          vm.keyword.isEmpty
+                              ? 'From your library'
+                              : 'Within topic "${vm.keyword}"',
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall

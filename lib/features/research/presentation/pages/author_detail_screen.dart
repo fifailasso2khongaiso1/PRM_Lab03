@@ -6,6 +6,7 @@ import 'package:journexa/core/theme/app_colors.dart';
 import 'package:journexa/core/widgets/app_bar_brand_title.dart';
 import 'package:journexa/core/widgets/metric_tile.dart';
 import 'package:journexa/core/widgets/section_card.dart';
+import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
 import '../viewmodels/research_viewmodel.dart';
 import '../widgets/notification_bell.dart';
@@ -18,18 +19,28 @@ import 'publication_detail_screen.dart';
 /// loaded topic. Reachable from Rankings → Authors and from author tags on
 /// Publication Detail.
 class AuthorDetailScreen extends StatelessWidget {
-  const AuthorDetailScreen({required this.authorName, super.key});
+  const AuthorDetailScreen({required this.authorName, this.seedPublication, super.key});
 
   final String authorName;
+
+  /// The publication the user tapped this author's tag from — included even
+  /// when it isn't part of the currently loaded topic search (e.g. opened
+  /// from Home's Bookmarks/Recently Viewed with no active search), so the
+  /// screen never renders completely empty.
+  final Publication? seedPublication;
 
   static const _color = AppColors.seriesAuthors;
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ResearchViewModel>();
-    final pubs = vm.filteredPublications
-        .where((p) => p.authors.contains(authorName))
-        .toList()
+    final source = [
+      ...vm.filteredPublications,
+      if (seedPublication != null &&
+          !vm.filteredPublications.any((p) => p.id == seedPublication!.id))
+        seedPublication!,
+    ];
+    final pubs = source.where((p) => p.authors.contains(authorName)).toList()
       ..sort((a, b) => b.citedByCount.compareTo(a.citedByCount));
 
     final totalCit = AnalyticsCalculator.totalCitations(pubs);
@@ -82,7 +93,9 @@ class AuthorDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Within topic "${vm.keyword}"',
+                          vm.keyword.isEmpty
+                              ? 'From your library'
+                              : 'Within topic "${vm.keyword}"',
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall

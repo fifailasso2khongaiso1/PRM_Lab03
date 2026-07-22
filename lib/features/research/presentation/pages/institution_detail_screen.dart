@@ -6,6 +6,7 @@ import 'package:journexa/core/theme/app_colors.dart';
 import 'package:journexa/core/widgets/app_bar_brand_title.dart';
 import 'package:journexa/core/widgets/metric_tile.dart';
 import 'package:journexa/core/widgets/section_card.dart';
+import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
 import '../viewmodels/research_viewmodel.dart';
 import '../widgets/notification_bell.dart';
@@ -17,16 +18,28 @@ import 'publication_detail_screen.dart';
 /// within the loaded topic. Reachable from Rankings → Institutions and from
 /// institution tags on Publication Detail.
 class InstitutionDetailScreen extends StatelessWidget {
-  const InstitutionDetailScreen({required this.institutionName, super.key});
+  const InstitutionDetailScreen(
+      {required this.institutionName, this.seedPublication, super.key});
 
   final String institutionName;
+
+  /// The publication the user tapped this institution's tag from — included
+  /// even when it isn't part of the currently loaded topic search (e.g.
+  /// opened from Home's Bookmarks/Recently Viewed with no active search).
+  final Publication? seedPublication;
 
   static const _color = AppColors.seriesCitations;
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<ResearchViewModel>();
-    final pubs = vm.filteredPublications
+    final source = [
+      ...vm.filteredPublications,
+      if (seedPublication != null &&
+          !vm.filteredPublications.any((p) => p.id == seedPublication!.id))
+        seedPublication!,
+    ];
+    final pubs = source
         .where((p) => p.institutions.contains(institutionName))
         .toList()
       ..sort((a, b) => b.citedByCount.compareTo(a.citedByCount));
@@ -80,7 +93,9 @@ class InstitutionDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Within topic "${vm.keyword}"',
+                          vm.keyword.isEmpty
+                              ? 'From your library'
+                              : 'Within topic "${vm.keyword}"',
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall

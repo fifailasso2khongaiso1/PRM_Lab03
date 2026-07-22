@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:journexa/core/firebase/analytics_service.dart';
 import 'package:journexa/core/theme/app_colors.dart';
+import 'package:journexa/core/utils/groq_service.dart';
 import 'package:journexa/core/widgets/app_bar_brand_title.dart';
 import 'package:journexa/core/widgets/metric_tile.dart';
 import 'package:journexa/core/widgets/section_card.dart';
@@ -34,6 +35,9 @@ class PublicationDetailScreen extends StatefulWidget {
 
 class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
   bool _downloadingPdf = false;
+  bool _summarizing = false;
+  String? _summary;
+  String? _summaryError;
 
   @override
   void initState() {
@@ -108,6 +112,31 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
       );
     } finally {
       if (mounted) setState(() => _downloadingPdf = false);
+    }
+  }
+
+  /// Summarizes the abstract and translates it to Vietnamese via Groq.
+  Future<void> _summarize() async {
+    final abstractText = widget.publication.abstractText;
+    if (_summarizing || abstractText == null) return;
+
+    setState(() {
+      _summarizing = true;
+      _summaryError = null;
+    });
+
+    try {
+      final result = await const GroqService().summarizeAndTranslate(
+        title: widget.publication.title,
+        abstractText: abstractText,
+      );
+      if (!mounted) return;
+      setState(() => _summary = result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _summaryError = '$e');
+    } finally {
+      if (mounted) setState(() => _summarizing = false);
     }
   }
 
@@ -361,8 +390,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                                   color: colorScheme.primary,
                                   onTap: () => Navigator.of(context).push(
                                     MaterialPageRoute(
-                                      builder: (_) =>
-                                          AuthorDetailScreen(authorName: a),
+                                      builder: (_) => AuthorDetailScreen(
+                                          authorName: a, seedPublication: pub),
                                     ),
                                   ),
                                 ))
@@ -390,7 +419,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => InstitutionDetailScreen(
-                                      institutionName: inst),
+                                      institutionName: inst,
+                                      seedPublication: pub),
                                 ),
                               ),
                             ))
@@ -417,13 +447,26 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                               color: AppColors.seriesAuthors,
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
-                                  builder: (_) =>
-                                      KeywordDetailScreen(keyword: kw),
+                                  builder: (_) => KeywordDetailScreen(
+                                      keyword: kw, seedPublication: pub),
                                 ),
                               ),
                             ))
                         .toList(),
                   ),
+                ),
+              ),
+
+            // ── AI summary (Vietnamese) ───────────────────────────────────────
+            if (pub.abstractText != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: SectionCard(
+                  icon: Icons.auto_awesome_outlined,
+                  iconColor: AppColors.accent,
+                  title: 'Tóm tắt tiếng Việt (AI)',
+                  subtitle: 'Tóm tắt & dịch bằng Groq AI',
+                  child: _buildSummarySection(context),
                 ),
               ),
 
@@ -447,6 +490,73 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSummarySection(BuildContext context) {
+    if (_summarizing) {
+      return const Row(
+        children: [
+          SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SizedBox(width: 10),
+          Text('Đang tóm tắt & dịch…'),
+        ],
+      );
+    }
+
+    if (_summaryError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _summaryError!,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: AppColors.danger),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _summarize,
+            icon: const Icon(Icons.refresh, size: 16),
+            label: const Text('Thử lại'),
+          ),
+        ],
+      );
+    }
+
+    if (_summary != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _summary!,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  height: 1.75,
+                  color: AppColors.ink,
+                ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _summarize,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Tóm tắt lại'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return OutlinedButton.icon(
+      onPressed: _summarize,
+      icon: const Icon(Icons.auto_awesome_outlined, size: 16),
+      label: const Text('Tóm tắt & dịch tiếng Việt'),
     );
   }
 }

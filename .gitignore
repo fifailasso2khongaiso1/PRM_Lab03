@@ -147,6 +147,9 @@ local.properties
 # Coverage
 coverage/
 
+# Secrets — never commit API keys
+.env
+
 # Symbols
 app.*.symbols
 
