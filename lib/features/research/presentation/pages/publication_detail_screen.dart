@@ -1,11 +1,7 @@
-import 'dart:io';
-
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -34,7 +30,7 @@ class PublicationDetailScreen extends StatefulWidget {
 }
 
 class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
-  bool _downloadingPdf = false;
+  bool _openingPdf = false;
   bool _summarizing = false;
   String? _summary;
   String? _summaryError;
@@ -56,11 +52,13 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
 
   /// Opens the original publication — the DOI when available, otherwise the
   /// OpenAlex record page.
-  Future<void> _openOriginal() => _openUrl(widget.publication.doi ?? widget.publication.id);
+  Future<void> _openOriginal() =>
+      _openUrl(widget.publication.doi ?? widget.publication.id);
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
-    final opened = uri != null &&
+    final opened =
+        uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -72,46 +70,15 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
     }
   }
 
-  /// Downloads the open-access PDF to the app's documents folder so it's
-  /// available offline, instead of just opening the URL in a browser.
-  Future<void> _downloadPdf() async {
-    if (_downloadingPdf) return;
-    setState(() => _downloadingPdf = true);
+  /// Opens the publication PDF link directly in the system browser.
+  Future<void> _openPdf() async {
+    if (_openingPdf) return;
+    setState(() => _openingPdf = true);
 
     try {
-      final response =
-          await http.get(Uri.parse(widget.publication.pdfUrl!));
-      if (response.statusCode != 200) {
-        throw Exception('Server returned ${response.statusCode}');
-      }
-
-      final dir = await getApplicationDocumentsDirectory();
-      final slug = widget.publication.title
-          .toLowerCase()
-          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-          .replaceAll(RegExp(r'^-+|-+$'), '');
-      final name = '${slug.isEmpty ? 'paper' : slug.substring(0, slug.length > 60 ? 60 : slug.length)}.pdf';
-      final file = File('${dir.path}/$name');
-      await file.writeAsBytes(response.bodyBytes);
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Saved to ${file.path}'),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Download failed: $e'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      await _openUrl(widget.publication.pdfUrl!);
     } finally {
-      if (mounted) setState(() => _downloadingPdf = false);
+      if (mounted) setState(() => _openingPdf = false);
     }
   }
 
@@ -157,10 +124,11 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
     final bookmarked = library.isBookmarked(pub.id);
 
     // Convert per-paper citationsByYear to TrendPoint for the chart
-    final citTrend = pub.citationsByYear
-        .map((yc) => TrendPoint(year: yc.year, count: yc.citedByCount))
-        .toList()
-      ..sort((a, b) => a.year.compareTo(b.year));
+    final citTrend =
+        pub.citationsByYear
+            .map((yc) => TrendPoint(year: yc.year, count: yc.citedByCount))
+            .toList()
+          ..sort((a, b) => a.year.compareTo(b.year));
 
     return Scaffold(
       appBar: AppBar(
@@ -170,7 +138,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
             icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_outline),
             color: bookmarked ? AppColors.accent : null,
             tooltip: bookmarked ? 'Remove bookmark' : 'Bookmark',
-            onPressed: () => context.read<LibraryViewModel>().toggleBookmark(pub),
+            onPressed: () =>
+                context.read<LibraryViewModel>().toggleBookmark(pub),
           ),
           const SizedBox(width: 4),
         ],
@@ -187,17 +156,18 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _downloadingPdf ? null : _downloadPdf,
-                      icon: _downloadingPdf
+                      onPressed: _openingPdf ? null : _openPdf,
+                      icon: _openingPdf
                           ? const SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
-                          : const Icon(Icons.download_outlined, size: 18),
-                      label: Text(
-                          _downloadingPdf ? 'Downloading…' : 'Download PDF'),
+                          : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                      label: Text(_openingPdf ? 'Opening…' : 'View PDF'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -240,7 +210,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                       ],
                       if (pub.workType != null)
                         _HeaderBadge(
-                            AnalyticsCalculator.labelWorkType(pub.workType!)),
+                          AnalyticsCalculator.labelWorkType(pub.workType!),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -271,18 +242,24 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.2)),
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.format_quote,
-                                size: 16, color: Colors.white),
+                            const Icon(
+                              Icons.format_quote,
+                              size: 16,
+                              color: Colors.white,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               '${fmt.format(pub.citedByCount)} citations',
@@ -340,8 +317,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                         label: 'DOI',
                         value: pub.doi != null
                             ? pub.doi!
-                                .replaceFirst('https://doi.org/', '')
-                                .replaceFirst('http://doi.org/', '')
+                                  .replaceFirst('https://doi.org/', '')
+                                  .replaceFirst('http://doi.org/', '')
                             : 'Not available',
                         iconColor: colorScheme.primary,
                       ),
@@ -362,10 +339,7 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                   subtitle: 'Citations received per calendar year',
                   child: SizedBox(
                     height: 160,
-                    child: _MiniLineChart(
-                      points: citTrend,
-                      color: citColor,
-                    ),
+                    child: _MiniLineChart(points: citTrend, color: citColor),
                   ),
                 ),
               ),
@@ -385,16 +359,20 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                         spacing: 6,
                         runSpacing: 6,
                         children: pub.authors
-                            .map((a) => _TagChip(
-                                  label: a,
-                                  color: colorScheme.primary,
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => AuthorDetailScreen(
-                                          authorName: a, seedPublication: pub),
+                            .map(
+                              (a) => _TagChip(
+                                label: a,
+                                color: colorScheme.primary,
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => AuthorDetailScreen(
+                                      authorName: a,
+                                      seedPublication: pub,
                                     ),
                                   ),
-                                ))
+                                ),
+                              ),
+                            )
                             .toList(),
                       ),
               ),
@@ -413,17 +391,20 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                     spacing: 6,
                     runSpacing: 6,
                     children: pub.institutions
-                        .map((inst) => _TagChip(
-                              label: inst,
-                              color: AppColors.seriesCitations,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => InstitutionDetailScreen(
-                                      institutionName: inst,
-                                      seedPublication: pub),
+                        .map(
+                          (inst) => _TagChip(
+                            label: inst,
+                            color: AppColors.seriesCitations,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => InstitutionDetailScreen(
+                                  institutionName: inst,
+                                  seedPublication: pub,
                                 ),
                               ),
-                            ))
+                            ),
+                          ),
+                        )
                         .toList(),
                   ),
                 ),
@@ -442,16 +423,20 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                     spacing: 6,
                     runSpacing: 6,
                     children: pub.keywords
-                        .map((kw) => _TagChip(
-                              label: kw,
-                              color: AppColors.seriesAuthors,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => KeywordDetailScreen(
-                                      keyword: kw, seedPublication: pub),
+                        .map(
+                          (kw) => _TagChip(
+                            label: kw,
+                            color: AppColors.seriesAuthors,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => KeywordDetailScreen(
+                                  keyword: kw,
+                                  seedPublication: pub,
                                 ),
                               ),
-                            ))
+                            ),
+                          ),
+                        )
                         .toList(),
                   ),
                 ),
@@ -481,9 +466,9 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
                 child: Text(
                   pub.abstractText ?? 'No abstract available from OpenAlex.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        height: 1.75,
-                        color: AppColors.ink,
-                      ),
+                    height: 1.75,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
             ),
@@ -514,10 +499,9 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
         children: [
           Text(
             _summaryError!,
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: AppColors.danger),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.danger),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -536,9 +520,9 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
           Text(
             _summary!,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  height: 1.75,
-                  color: AppColors.ink,
-                ),
+              height: 1.75,
+              color: AppColors.ink,
+            ),
           ),
           const SizedBox(height: 10),
           Align(
@@ -616,18 +600,23 @@ class _MiniLineChart extends StatelessWidget {
           ),
         ),
         titlesData: FlTitlesData(
-          topTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 36,
               getTitlesWidget: (v, _) => Padding(
                 padding: const EdgeInsets.only(right: 4),
-                child: Text(fmt.format(v.toInt()),
-                    style: labelStyle, textAlign: TextAlign.right),
+                child: Text(
+                  fmt.format(v.toInt()),
+                  style: labelStyle,
+                  textAlign: TextAlign.right,
+                ),
               ),
             ),
           ),
@@ -720,9 +709,9 @@ class _TagChip extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                  ),
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           if (onTap != null) ...[

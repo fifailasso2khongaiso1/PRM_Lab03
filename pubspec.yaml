@@ -31,10 +31,12 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
   flutter_launcher_icons: ^0.14.1
   flutter_lints: ^5.0.0
   image: ^4.1.7
-  patrol: ^3.13.0
+  patrol: ^4.7.1
 
 # Patrol E2E test runner configuration (see integration_test/).
 patrol:
