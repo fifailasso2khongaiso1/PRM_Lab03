@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:journexa/core/firebase/analytics_service.dart';
@@ -13,7 +17,7 @@ import 'package:journexa/core/widgets/section_card.dart';
 import 'package:journexa/features/research/data/models/publication.dart';
 import 'package:journexa/features/research/data/models/trend_point.dart';
 import 'package:journexa/features/research/domain/usecases/analytics_calculator.dart';
-import '../widgets/notification_bell.dart';
+import '../viewmodels/library_viewmodel.dart';
 import 'author_detail_screen.dart';
 import 'institution_detail_screen.dart';
 import 'keyword_detail_screen.dart';
@@ -29,6 +33,8 @@ class PublicationDetailScreen extends StatefulWidget {
 }
 
 class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
+  bool _downloadingPdf = false;
+
   @override
   void initState() {
     super.initState();
@@ -36,23 +42,72 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
       widget.publication.title,
       widget.publication.publicationYear,
     );
+    // Post-frame so it runs after this screen's own Provider scope is ready.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<LibraryViewModel>().recordView(widget.publication);
+      }
+    });
   }
 
   /// Opens the original publication — the DOI when available, otherwise the
   /// OpenAlex record page.
-  Future<void> _openOriginal() async {
-    final pub = widget.publication;
-    final url = pub.doi ?? pub.id;
+  Future<void> _openOriginal() => _openUrl(widget.publication.doi ?? widget.publication.id);
+
+  Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     final opened = uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Could not open the publication link'),
+          content: Text('Could not open the link'),
           behavior: SnackBarBehavior.floating,
         ),
       );
+    }
+  }
+
+  /// Downloads the open-access PDF to the app's documents folder so it's
+  /// available offline, instead of just opening the URL in a browser.
+  Future<void> _downloadPdf() async {
+    if (_downloadingPdf) return;
+    setState(() => _downloadingPdf = true);
+
+    try {
+      final response =
+          await http.get(Uri.parse(widget.publication.pdfUrl!));
+      if (response.statusCode != 200) {
+        throw Exception('Server returned ${response.statusCode}');
+      }
+
+      final dir = await getApplicationDocumentsDirectory();
+      final slug = widget.publication.title
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      final name = '${slug.isEmpty ? 'paper' : slug.substring(0, slug.length > 60 ? 60 : slug.length)}.pdf';
+      final file = File('${dir.path}/$name');
+      await file.writeAsBytes(response.bodyBytes);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Saved to ${file.path}'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Download failed: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _downloadingPdf = false);
     }
   }
 
@@ -69,6 +124,8 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
     final pub = widget.publication;
     final fmt = NumberFormat.decimalPattern();
     final citColor = _citationColor(pub.citedByCount);
+    final library = context.watch<LibraryViewModel>();
+    final bookmarked = library.isBookmarked(pub.id);
 
     // Convert per-paper citationsByYear to TrendPoint for the chart
     final citTrend = pub.citationsByYear
@@ -81,36 +138,49 @@ class _PublicationDetailScreenState extends State<PublicationDetailScreen> {
         title: const AppBarBrandTitle('Publication Details'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.open_in_new),
-            tooltip: 'View original publication',
-            onPressed: _openOriginal,
+            icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_outline),
+            color: bookmarked ? AppColors.accent : null,
+            tooltip: bookmarked ? 'Remove bookmark' : 'Bookmark',
+            onPressed: () => context.read<LibraryViewModel>().toggleBookmark(pub),
           ),
-          if (pub.doi != null)
-            IconButton(
-              icon: const Icon(Icons.copy_outlined),
-              tooltip: 'Copy DOI',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: pub.doi!));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('DOI copied to clipboard'),
-                    behavior: SnackBarBehavior.floating,
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              },
-            ),
-          const NotificationBell(),
           const SizedBox(width: 4),
         ],
       ),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: ElevatedButton.icon(
-          onPressed: _openOriginal,
-          icon: const Icon(Icons.open_in_new, size: 18),
-          label: const Text('View original publication'),
-        ),
+        child: pub.pdfUrl == null
+            ? ElevatedButton.icon(
+                onPressed: _openOriginal,
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: const Text('View original publication'),
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _downloadingPdf ? null : _downloadPdf,
+                      icon: _downloadingPdf
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.download_outlined, size: 18),
+                      label: Text(
+                          _downloadingPdf ? 'Downloading…' : 'Download PDF'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _openOriginal,
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      label: const Text('Original'),
+                    ),
+                  ),
+                ],
+              ),
       ),
       body: SelectionArea(
         child: ListView(
@@ -533,12 +603,17 @@ class _TagChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w600,
-                ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
           ),
           if (onTap != null) ...[
             const SizedBox(width: 4),

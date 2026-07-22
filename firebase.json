@@ -1,6 +1,1 @@
-{
-  "flutter": {"platforms":{"android":{"default":{"projectId":"my-awesome-prj-141205","appId":"1:882062577937:android:1643a6ebc3ec6e24d97cb0","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"my-awesome-prj-141205","configurations":{"android":"1:882062577937:android:1643a6ebc3ec6e24d97cb0"}}}}},
-  "remoteconfig": {
-    "template": "remoteconfig.template.json"
-  }
-}
+{"flutter":{"platforms":{"android":{"default":{"projectId":"prm-lab-3","appId":"1:806824587137:android:4962e3b55c9956394b8280","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"prm-lab-3","configurations":{"android":"1:806824587137:android:4962e3b55c9956394b8280"}}}}},"remoteconfig":{"template":"remoteconfig.template.json"},"storage":{"rules":"storage.rules"}}
