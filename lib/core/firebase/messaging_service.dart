@@ -15,6 +15,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 /// Firebase Cloud Messaging: permission, token, and foreground routing into
 /// the in-app Notification Center.
 class MessagingService {
+  static const String defaultTopic = 'all_users';
+
   const MessagingService();
 
   Future<void> init(ValueChanged<AppNotification> onNotification) async {
@@ -22,12 +24,24 @@ class MessagingService {
 
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission();
+    await messaging.setForegroundNotificationPresentationOptions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
     // Log the device token so a test push can be sent from the Firebase
     // console (Messaging → New campaign → Send test message).
     final token = await messaging.getToken();
     debugPrint('FCM registration token: $token');
+
+    try {
+      await messaging.subscribeToTopic(defaultTopic);
+      debugPrint('Subscribed to FCM topic: $defaultTopic');
+    } catch (error) {
+      debugPrint('Failed to subscribe to FCM topic $defaultTopic: $error');
+    }
 
     FirebaseMessaging.onMessage
         .listen((m) => onNotification(AppNotification.fromMessage(m)));
